@@ -26,8 +26,9 @@ packages = ["src/incident_investigator"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
 markers = [
-    "integration: marks tests that verify interactions between components",
+    "integration: marks tests that verify interactions between components (requires live LLM API key and network)",
 ]
 
 [tool.ruff]
