@@ -16,13 +16,17 @@ class DatabaseManager:
     def connect(self) -> None:
         if self._connection is not None:
             return
+        if not self._db_path.strip():
+            raise ValueError("db_path must not be empty or whitespace")
         self._connection = sqlite3.connect(self._db_path)
         self._connection.row_factory = sqlite3.Row
 
     def close(self) -> None:
         if self._connection is not None:
-            self._connection.close()
-            self._connection = None
+            try:
+                self._connection.close()
+            finally:
+                self._connection = None
 
     @property
     def connection(self) -> sqlite3.Connection:
@@ -35,9 +39,14 @@ class DatabaseManager:
         return cursor.fetchall()
 
     def execute_update(self, sql: str, params: tuple[Any, ...] = ()) -> int:
-        cursor = self.connection.execute(sql, params)
-        self.connection.commit()
-        return cursor.rowcount
+        conn = self.connection
+        try:
+            cursor = conn.execute(sql, params)
+            conn.commit()
+            return cursor.rowcount
+        except Exception:
+            conn.rollback()
+            raise
 
     def execute_script(self, sql: str) -> None:
         self.connection.executescript(sql)
@@ -46,5 +55,5 @@ class DatabaseManager:
         self.connect()
         return self
 
-    def __exit__(self, exc_type: type | None, exc_val: Exception | None, exc_tb: Any) -> None:
+    def __exit__(self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: Any) -> None:
         self.close()
