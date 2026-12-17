@@ -1,7 +1,15 @@
-from incident_investigator.scenarios import ALERT_PAYLOADS, GROUND_TRUTHS, GroundTruth
+import pytest
+from pydantic import ValidationError
+
+from incident_investigator.scenarios import ALERT_PAYLOADS, GROUND_TRUTHS, EvidenceDescriptor, GroundTruth
 from incident_investigator.schemas import RootCauseCategory
 
 EXPECTED_SCENARIO_IDS = {"db_connection", "api_latency", "memory_leak"}
+VALID_TOOLS = {
+    "get_application_errors",
+    "get_slow_database_queries",
+    "get_system_metrics_trend",
+}
 
 ROOT_CAUSE_MAP = {
     "db_connection": RootCauseCategory.AUTHENTICATION_FAILURE,
@@ -30,20 +38,24 @@ class TestGroundTruths:
             assert isinstance(gt.remediation_themes, list) and len(gt.remediation_themes) > 0
             assert isinstance(gt.forbidden_claims, list) and len(gt.forbidden_claims) > 0
 
-    def test_key_evidence_contains_strings(self):
+    def test_key_evidence_descriptors_valid(self):
         for gt in GROUND_TRUTHS.values():
             for item in gt.key_evidence:
-                assert isinstance(item, str) and item.strip()
+                assert isinstance(item, EvidenceDescriptor)
+                assert item.source_tool in VALID_TOOLS
+                assert isinstance(item.indicator, str) and item.indicator.strip()
 
     def test_expected_tools_are_valid_names(self):
-        valid_tools = {
-            "get_application_errors",
-            "get_slow_database_queries",
-            "get_system_metrics_trend",
-        }
         for gt in GROUND_TRUTHS.values():
             for tool in gt.expected_tools:
-                assert tool in valid_tools
+                assert tool in VALID_TOOLS
+
+    def test_ground_truth_models_are_frozen(self):
+        gt = GROUND_TRUTHS["db_connection"]
+        with pytest.raises(ValidationError):
+            gt.root_cause_category = RootCauseCategory.RESOURCE_EXHAUSTION
+        with pytest.raises(ValidationError):
+            gt.key_evidence[0].indicator = "mutated"
 
 
 class TestAlertPayloads:

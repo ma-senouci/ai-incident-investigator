@@ -1,29 +1,59 @@
 from __future__ import annotations
 
-from pydantic import BaseModel
+from typing import TypedDict
+
+from pydantic import BaseModel, ConfigDict
 
 from incident_investigator.schemas import RootCauseCategory
 
 
+class EvidenceDescriptor(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source_tool: str
+    indicator: str
+
+
 class GroundTruth(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     root_cause_category: RootCauseCategory
-    key_evidence: list[str]
+    key_evidence: list[EvidenceDescriptor]
     expected_tools: list[str]
     remediation_themes: list[str]
     forbidden_claims: list[str]
+
+
+class _AlertPayload(TypedDict):
+    scenario_id: str
+    alert_name: str
+    severity: str
+    triggered_at: str
+    description: str
+    affected_services: list[str]
+    metric_snapshot: dict[str, float | int]
 
 
 GROUND_TRUTHS: dict[str, GroundTruth] = {
     "db_connection": GroundTruth(
         root_cause_category=RootCauseCategory.AUTHENTICATION_FAILURE,
         key_evidence=[
-            "Authentication failed for user 'app_service'",
-            "Connection refused on port 5432",
-            "Credential rotation timestamp correlates with error onset",
+            EvidenceDescriptor(
+                source_tool="get_application_errors",
+                indicator="Authentication failed for user 'app_service'",
+            ),
+            EvidenceDescriptor(
+                source_tool="get_application_errors",
+                indicator="Connection refused on port 5432",
+            ),
+            EvidenceDescriptor(
+                source_tool="get_application_errors",
+                indicator="Credential rotation timestamp",
+            ),
         ],
         expected_tools=[
             "get_application_errors",
-            "get_slow_database_queries",
+            "get_system_metrics_trend",
         ],
         remediation_themes=[
             "Verify database credentials after rotation",
@@ -31,17 +61,29 @@ GROUND_TRUTHS: dict[str, GroundTruth] = {
             "Implement credential validation in deployment pipeline",
         ],
         forbidden_claims=[
-            "Memory leak caused the outage",
-            "CPU exhaustion caused the outage",
-            "Network partition caused the outage",
+            "caused by a memory leak",
+            "memory leak caused the",
+            "caused by cpu exhaustion",
+            "cpu exhaustion caused the",
+            "caused by a network partition",
+            "network partition caused the",
         ],
     ),
     "api_latency": GroundTruth(
         root_cause_category=RootCauseCategory.DATABASE_PERFORMANCE_DEGRADATION,
         key_evidence=[
-            "Query duration exceeds 5000ms for user lookup operations",
-            "Missing index on frequently queried column",
-            "API response times correlate with slow database queries",
+            EvidenceDescriptor(
+                source_tool="get_slow_database_queries",
+                indicator="5000ms",
+            ),
+            EvidenceDescriptor(
+                source_tool="get_slow_database_queries",
+                indicator="missing index",
+            ),
+            EvidenceDescriptor(
+                source_tool="get_application_errors",
+                indicator="correlated with slow DB query",
+            ),
         ],
         expected_tools=[
             "get_application_errors",
@@ -54,17 +96,29 @@ GROUND_TRUTHS: dict[str, GroundTruth] = {
             "Add connection pool monitoring",
         ],
         forbidden_claims=[
-            "Authentication failure caused the latency",
-            "Memory leak caused the latency",
-            "External API dependency caused the latency",
+            "caused by authentication failure",
+            "authentication failure caused the",
+            "caused by a memory leak",
+            "memory leak caused the",
+            "caused by an external api",
+            "external api dependency caused",
         ],
     ),
     "memory_leak": GroundTruth(
         root_cause_category=RootCauseCategory.RESOURCE_EXHAUSTION,
         key_evidence=[
-            "Memory usage steadily increasing over time",
-            "OOM killer terminated the application process",
-            "No corresponding increase in request volume",
+            EvidenceDescriptor(
+                source_tool="get_system_metrics_trend",
+                indicator="memory",
+            ),
+            EvidenceDescriptor(
+                source_tool="get_application_errors",
+                indicator="OOM killer terminated the application process",
+            ),
+            EvidenceDescriptor(
+                source_tool="get_application_errors",
+                indicator="without corresponding request volume increase",
+            ),
         ],
         expected_tools=[
             "get_application_errors",
@@ -76,14 +130,16 @@ GROUND_TRUTHS: dict[str, GroundTruth] = {
             "Review object lifecycle and garbage collection behavior",
         ],
         forbidden_claims=[
-            "Database performance caused the memory issue",
-            "Authentication failure caused the memory issue",
-            "Network issues caused the memory issue",
+            "caused by database performance",
+            "database performance caused the",
+            "caused by authentication failure",
+            "authentication failure caused the",
+            "memory leak is proven",
         ],
     ),
 }
 
-ALERT_PAYLOADS: dict[str, dict] = {
+ALERT_PAYLOADS: dict[str, _AlertPayload] = {
     "db_connection": {
         "scenario_id": "db_connection",
         "alert_name": "Database Connection Failures",
@@ -97,7 +153,6 @@ ALERT_PAYLOADS: dict[str, dict] = {
         "affected_services": ["user-service", "order-service", "payment-service"],
         "metric_snapshot": {
             "error_rate_percent": 45.0,
-            "p99_latency_ms": 12000,
             "active_connections": 0,
         },
     },
@@ -124,13 +179,13 @@ ALERT_PAYLOADS: dict[str, dict] = {
         "severity": "critical",
         "triggered_at": "2024-01-15T18:45:00Z",
         "description": (
-            "Application memory usage on host worker-3 has reached 95% "
+            "Application memory usage on host worker-3 has reached 97.0% "
             "and is trending upward. OOM kills detected in the last hour. "
             "No corresponding increase in traffic or request volume."
         ),
         "affected_services": ["worker-service"],
         "metric_snapshot": {
-            "memory_usage_percent": 95.0,
+            "memory_usage_percent": 97.0,
             "oom_kills_last_hour": 3,
             "request_rate_per_second": 42.0,
         },
